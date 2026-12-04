@@ -16,17 +16,28 @@ module Slackmine
       seconds.is_a?(Integer) && seconds.positive? ? [seconds, 300].min : 300
     end
 
-    # A fixed window from the first post, never extended by subsequent edits.
-    # Store rendered cards briefly in the existing cache; never store the token.
+    def latest_channel_post?(channel, token, ts)
+      result = Slackmine.slack_api('conversations.history', { 'channel' => channel, 'limit' => 1 }, token, form: true)
+      result.dig('messages', 0, 'ts') == ts
+    rescue SlackApiError, IOError, SystemCallError, Timeout::Error => e
+      Rails.logger&.warn("Slackmine: channel tail lookup failed: #{e.class}")
+      false
+    end
+
+    # Keep short-lived issue groups and one longer-lived candidate per channel.
     def deliver(payload, project:, context:, actor_id:, channel:, token:, parts: nil)
       seconds = window_seconds
       eligible = seconds.positive? && context && context['issue_id'] &&
         Slackmine::EVENT_PATHS[context['event']]&.first == 'issue'
       return Slackmine.post_message(payload, channel, token) unless eligible
 
-      key = "slackmine/notification-coalescing/v3/#{Digest::SHA256.hexdigest(token)}/#{project.id}/#{channel}/#{context['issue_id']}"
+      namespace = "slackmine/notification-coalescing/v3/#{Digest::SHA256.hexdigest(token)}"
+      key = "#{namespace}/#{project.id}/#{channel}/#{context['issue_id']}"
+      if !payload['thread_ts'] && Slackmine.effective_config.dig('slack', 'notification_coalescing', 'extend_while_latest') == true
+        tail_key = "#{namespace}/channel-tail/#{channel}"
+      end
       key += "/thread/#{payload['thread_ts']}" if payload['thread_ts']
-      lock_key = "#{key}/lock"
+      lock_key = "#{tail_key || key}/lock"
       owner = SecureRandom.hex(16)
       cache = Rails.cache
       locked = false
@@ -45,6 +56,7 @@ module Slackmine
       begin
         begin
           state = cache.read(key)
+          tail = cache.read(tail_key) if tail_key
         rescue StandardError => e
           raise DeliveryUnavailable, "notification group could not be read: #{e.class}"
         end
@@ -52,11 +64,17 @@ module Slackmine
         # the source revision, rather than those optional presentation details.
         fingerprint = Digest::SHA256.hexdigest(JSON.generate(context))
         now = Time.now.to_f
+        return unless NotificationSafety.allowed?(context, project)
+        state ||= tail['state'] if tail && tail['key'] == key
         reusable = state.is_a?(Hash) &&
           state['thread_ts'] == payload['thread_ts'] &&
           now - state['started_at'].to_f < seconds &&
           state['ts'].to_s.match?(/\A\d+\.\d+\z/)
-        return unless NotificationSafety.allowed?(context, project)
+        if !reusable && tail && tail['key'] == key
+          state = tail.fetch('state')
+          reusable = latest_channel_post?(channel, token, state.fetch('ts'))
+          return unless NotificationSafety.allowed?(context, project)
+        end
         sources = reusable ? state.fetch('sources') { [state] } : []
         retained = sources.select do |source|
           # Remove stale/private sources from the content, not the post ID.
@@ -97,6 +115,11 @@ module Slackmine
         }
         begin
           saved = cache.write(key, next_state, expires_in: seconds)
+          # Editing an earlier post within its window does not move it to the channel tail.
+          if tail_key && (!reusable || tail&.dig('state', 'ts') == next_state['ts'])
+            tail_saved = cache.write(tail_key, { 'key' => key, 'state' => next_state }, expires_in: nil)
+            saved &&= tail_saved
+          end
           Rails.logger&.warn('Slackmine: notification group write was rejected') unless saved
         rescue StandardError => e
           # Delivery already succeeded; a cache failure must not duplicate it.

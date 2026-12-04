@@ -34,12 +34,16 @@ class NotificationCoalescingTest < Minitest::Test
     @cache = Cache.new
     @project = OpenStruct.new(id: 9, identifier: 'example')
     @settings = { 'slack' => { 'bot_token' => 'secret', 'default_channel_id' => 'C123',
-                              'notification_coalescing' => { 'enabled' => true, 'seconds' => 30 } } }
+                              'notification_coalescing' => { 'enabled' => true, 'seconds' => 30, 'extend_while_latest' => true } } }
     @calls = []
     @clock = Time.at(1000)
     @allowed = ->(*) { true }
     @api = lambda do |method, body, *_args, **_options|
       @calls << [method, Marshal.load(Marshal.dump(body))]
+      if method == 'conversations.history'
+        raise @history_error if @history_error
+        return { 'ok' => true, 'messages' => [{ 'ts' => @latest_ts }] }
+      end
       raise @failure if method == 'chat.update' && @failure
       { 'ok' => true, 'ts' => body['ts'] || "#{1000 + @calls.length}.000001" }
     end
@@ -106,8 +110,8 @@ class NotificationCoalescingTest < Minitest::Test
       send_notification(4, actor: 8)
       send_notification(5, actor: 7)
     end
-    assert_equal %w[chat.postMessage chat.update chat.postMessage chat.update chat.update], @calls.map(&:first)
-    assert_equal @calls[3][1]['ts'], @calls.last[1]['ts']
+    assert_equal %w[chat.postMessage chat.update conversations.history chat.postMessage chat.update chat.update], @calls.map(&:first)
+    assert_equal @calls[4][1]['ts'], @calls.last[1]['ts']
   end
 
   def test_enabled_without_seconds_uses_a_fixed_five_minute_window
@@ -120,6 +124,64 @@ class NotificationCoalescingTest < Minitest::Test
       send_notification(3)
     end
     assert_equal %w[chat.postMessage chat.update chat.postMessage], @calls.map(&:first)
+  end
+
+  def test_project_override_controls_extension_even_with_an_existing_tail
+    [[true, false], [true, 'true'], [false, true]].each do |global, override|
+      @cache = Cache.new
+      @calls.clear
+      @settings['slack']['notification_coalescing']['extend_while_latest'] = global
+      @settings['projects'] = { 'example' => { 'slack' => { 'notification_coalescing' => { 'extend_while_latest' => true } } } }
+      run_delivery do
+        send_notification(1)
+        @latest_ts = '1001.000001'
+        @clock += 30
+        @settings['projects']['example']['slack']['notification_coalescing']['extend_while_latest'] = override
+        send_notification(2)
+      end
+      expected = override == true ? %w[chat.postMessage conversations.history chat.update] : %w[chat.postMessage chat.postMessage]
+      assert_equal expected, @calls.map(&:first)
+    end
+  end
+
+  def test_expired_issue_cache_uses_channel_tail_and_rechecks_on_every_late_edit
+    run_delivery do
+      send_notification(1)
+      @cache.delete(@cache.entries.keys.first)
+      @clock += 86_400
+      @latest_ts = '1001.000001'
+      send_notification(2)
+      send_notification(3)
+      @latest_ts = '2000.000001' # An intervening channel message.
+      send_notification(4)
+    end
+    assert_equal %w[chat.postMessage conversations.history chat.update conversations.history chat.update
+                    conversations.history chat.postMessage], @calls.map(&:first)
+    assert_equal({ 'channel' => 'C123', 'limit' => 1 }, @calls[1][1])
+    assert_equal @calls[2][1]['ts'], @calls[4][1]['ts']
+    assert_equal 3, @calls[4][1]['attachments'].size
+    assert_equal 1, @calls.last[1]['attachments'].size
+  end
+
+  def test_editing_an_earlier_issue_in_window_leaves_other_issue_as_tail
+    run_delivery do
+      send_notification(1)
+      send_notification(2, _slackmine_delivery_context: context(2).merge('issue_id' => 43))
+      send_notification(3)
+      @clock += 30
+      send_notification(4)
+    end
+    assert_equal %w[chat.postMessage chat.postMessage chat.update chat.postMessage], @calls.map(&:first)
+  end
+
+  def test_history_permission_failure_posts_new_notification
+    run_delivery do
+      send_notification(1)
+      @clock += 30
+      @history_error = Slackmine::SlackApiError.new('conversations.history', 200, { 'error' => 'missing_scope' })
+      send_notification(2)
+    end
+    assert_equal %w[chat.postMessage conversations.history chat.postMessage], @calls.map(&:first)
   end
 
   def test_only_boolean_true_enables_coalescing_even_with_seconds_configured
@@ -226,7 +288,7 @@ class NotificationCoalescingTest < Minitest::Test
   def test_lock_contention_does_not_overwrite_another_workers_state
     run_delivery do
       send_notification(1)
-      key = @cache.entries.keys.first
+      key = @cache.entries.keys.find { |entry| entry.include?('/channel-tail/') }
       @cache.write("#{key}/lock", 'other-worker', expires_in: 300)
       before = @cache.read(key)
       Slackmine::NotificationCoalescing.stub(:sleep, ->(*) {}) do

@@ -174,11 +174,13 @@ slack:
   # enabled: true opts in; false or omitted keeps separate notifications.
   # The fixed window defaults to 5 minutes (300s). Optional seconds: 1..300.
   # Uses Rails.cache; multiple workers need a shared cache with atomic
-  # unless_exist support. No additional Slack scopes needed.
-  # Both settings can be overridden under projects.<identifier>.slack.
+  # unless_exist support. With extend_while_latest: true, a matching channel-tail candidate
+  # requires channels:history (public) or groups:history (private) to continue editing.
+  # These settings can be overridden under projects.<identifier>.slack.
   notification_coalescing:
     enabled: true
     seconds: 300
+    extend_while_latest: false
   # Required for clickable Work Object details. Configure the Slack app's
   # Events Request URL as https://redmine.example.com/slackmine/events and subscribe
   # to entity_details_requested. Work Object unfurl refresh additionally requires

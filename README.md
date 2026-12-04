@@ -4,7 +4,7 @@
 
 ![Slackmine — Slack and Redmine integration](docs/assets/slackmine-icon.png)
 
-Version **2.0.9**.
+Version **2.1.0**.
 
 The plugin was renamed from **Redmine Event Notifications for Slack** (`redmine_slack_notification`) to **Slackmine** as it grew from notifications into a broader Slack–Redmine integration. Internal names, plugin ID, configuration filename and endpoints now use `slackmine`; the former names are no longer supported.
 
@@ -697,9 +697,10 @@ slack:
   notification_coalescing:
     enabled: true
     seconds: 300
+    extend_while_latest: false
 ```
 
-Set `enabled: true` to enable; `false` or omitted disables. The default window is 5 minutes (300 seconds). Optional `seconds` accepts positive integers, capped at 300; missing or invalid values use 300. Override both settings under `projects.<identifier>.slack.notification_coalescing`. The window starts at the first post and never extends. Within this window, all subsequent notifications edit that post; there is no five-notification limit. Distinct explicit destination threads retain separate groups. Coalescing takes precedence over automatic threaded comment notifications. If the combined content exceeds 45 blocks, 5 attachments, 3,000 characters per heading/text block, 2,000 characters per field or 24KB, older content is shortened inside the same post with a link to the full Issue history. Override `messages.notification_coalescing.history` to customize that link text.
+Set `enabled: true` to enable; `false` or omitted disables. The default window is 5 minutes (300 seconds). Optional `seconds` accepts positive integers, capped at 300; missing or invalid values use 300. Override these settings under `projects.<identifier>.slack.notification_coalescing`. The window starts at the first post and never extends. Updates inside the window edit the post without reading Slack history. After the window, Slackmine starts a new post by default. With `extend_while_latest: true`, only a matching last Issue notification cached for that channel triggers a single latest-message lookup. A matching timestamp allows another edit. A different latest message, missing cache entry or missing history permission starts a new post. Ordinary thread replies do not change the channel tail. Explicit thread destinations only coalesce within the fixed window. Distinct explicit destination threads retain separate groups. Coalescing takes precedence over automatic threaded comment notifications. If the combined content exceeds 45 blocks, 5 attachments, 3,000 characters per heading/text block, 2,000 characters per field or 24KB, older content is shortened inside the same post with a link to the full Issue history. Override `messages.notification_coalescing.history` to customize that link text.
 
 The existing `Rails.cache` briefly stores the destination, Issue, source notification content and permission-check contexts. Use a shared cache with atomic `unless_exist` support across workers and keep entries for the entire window; cache eviction loses the original post mapping. Concurrent jobs wait for the same group lock. Cache failures and persistent lock contention raise an error for job retry instead of posting duplicates. Only a deleted or uneditable Slack message requires a replacement post. Before each edit, retained comments, field visibility, destination and event settings are rechecked; changed/private/deleted source content is removed while retaining the original Slack post ID. No additional scopes, database tables or scheduled tasks are needed. Restart Redmine and workers after changing YAML.
 
@@ -1421,6 +1422,7 @@ version numbers are editorial labels, not a record of published releases or Git 
 
 | Version | Highlights |
 | --- | --- |
+| **2.1.0** | Add the optional `extend_while_latest` setting to keep editing an Issue notification after the coalescing window while it remains the latest channel post. |
 | **2.0.9** | Preserve code blocks and prefer line boundaries when splitting long Slack notifications. |
 | **2.0.8** | Add category selection, changes, and clearing to the Slack issue edit modal. |
 | **2.0.7** | Apply reply batching to connected Slack threads. |
