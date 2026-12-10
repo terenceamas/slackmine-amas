@@ -263,10 +263,7 @@ module Slackmine
 
     def render_parts(payload, parts)
       blocks = parts['header'] + parts['body']
-      if parts['changes'].any?
-        blocks += [{ 'type' => 'divider' }, Formatter.section_text("*#{Formatter.text(Formatter.section_label('changes'))}*")]
-        blocks += Formatter.change_field_blocks(parts['changes'].map { |entry| [entry['label'], entry['value']] })
-      end
+      blocks += Formatter.changes_section_blocks(parts['changes'].map { |entry| [entry['label'], entry['value']] })
       blocks += parts['metadata']
       blocks = blocks.each_with_object([]) do |block, result|
         next if block['type'] == 'divider' && (result.empty? || result.last['type'] == 'divider')

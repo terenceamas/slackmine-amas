@@ -276,38 +276,35 @@ module Slackmine
                           fallback: DEFAULT_MESSAGES.dig('templates', 'issue_fallback'))
       blocks = [
         section_text(notification_heading('Issue', action, actor, project: issue.project, subject: issue.subject, id: issue.id,
-                                          avatar: AVATAR_MARKER)),
-        section_text("*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*")
+                                          avatar: AVATAR_MARKER))
       ]
+      blocks << section_text("*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*") unless compact_issue_layout?
+      lead = blocks.length
 
       description_detail = details.find { |detail| detail.property == 'attr' && detail.prop_key == 'description' }
       description = issue.description.to_s.strip
       description = description.sub(/\A[ \t]*\#{1,6}[ \t]+[^\n]+\n?/, '').strip
       if action == 'created'
-        blocks.insert(2, *mrkdwn_sections(section_label('content'), description)) if description.present?
+        blocks.insert(lead, *mrkdwn_sections(section_label('content'), description)) if description.present?
       end
 
       if notes.to_s.strip.present?
         if ordered_list?(notes)
-          blocks.insert(2, *mrkdwn_sections(section_label('comment'), notes.to_s))
+          blocks.insert(lead, *mrkdwn_sections(section_label('comment'), notes.to_s))
         else
-          blocks.insert(2, section_text("*#{text(section_label('comment'))}*\n> #{mrkdwn(notes.to_s).gsub("\n", "\n> ")}"))
+          blocks.insert(lead, section_text("*#{text(section_label('comment'))}*\n> #{mrkdwn(notes.to_s).gsub("\n", "\n> ")}"))
         end
       end
       if action != 'created' && description_detail
-        blocks.insert(2, *updated_body_blocks(section_label('description'), description_detail.old_value, description_detail.value,
-                                              blocks: blocks, full_heading: section_label('summary'), full_text: description,
-                                              diff_kind: :issue_description))
+        blocks.insert(lead, *updated_body_blocks(section_label('description'), description_detail.old_value, description_detail.value,
+                                                 blocks: blocks, full_heading: section_label('summary'), full_text: description,
+                                                 diff_kind: :issue_description))
         append_new_description_images(blocks, description_detail)
       end
 
       changes = change_fields(issue, visible_issue_changes(details))
       content_end = blocks.length
-      if changes.present?
-        blocks << { 'type' => 'divider' }
-        blocks << section_text("*#{text(section_label('changes'))}*")
-        blocks.concat(change_field_blocks(changes))
-      end
+      blocks.concat(changes_section_blocks(changes))
 
       metadata_start = blocks.length
       if %w[created updated].include?(action)
@@ -337,11 +334,12 @@ module Slackmine
                              fallback: DEFAULT_MESSAGES.dig('templates', 'journal_fallback'))
       heading = notification_heading(combined_update ? 'Issue' : 'Comment', combined_update ? 'updated' : comment_action,
                                      actor, project: issue.project, subject: issue.subject, id: issue.id, avatar: AVATAR_MARKER)
-      blocks = [
-        section_text(heading),
-        section_text("*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*"),
-        { 'type' => 'divider' }
-      ]
+      blocks = [section_text(heading)]
+      unless compact_issue_layout?
+        blocks << section_text("*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*")
+        blocks << { 'type' => 'divider' }
+      end
+      lead = blocks.length
       if comment_action == 'deleted' && !previous_notes.nil?
         blocks.concat(body_diff_blocks(section_label('comment'), previous_notes, '', blocks: blocks))
       elsif comment_action == 'updated' && !previous_notes.nil?
@@ -366,11 +364,7 @@ module Slackmine
       end
       changes = change_fields(issue, visible_issue_changes(details))
       content_end = blocks.length
-      if changes.present?
-        blocks << { 'type' => 'divider' }
-        blocks << section_text("*#{text(section_label('changes'))}*")
-        blocks.concat(change_field_blocks(changes))
-      end
+      blocks.concat(changes_section_blocks(changes))
       metadata_start = blocks.length
       append_metadata(blocks, 'issue', metadata_fields(issue, actor, 'updated'), action: 'updated') if combined_update
       result = payload(fallback, blocks: blocks, noun: combined_update ? 'Issue' : 'Comment',
@@ -381,7 +375,7 @@ module Slackmine
                                       actor: actor, notes: notes, comment_action: comment_action)
       result = with_issue_work_object(result, issue, actor: actor, action: 'updated')
       if !combined_update && Slackmine.effective_config.dig('slack', 'comment_notifications_in_threads') == true
-        body = comment_action == 'added' ? mrkdwn_sections(nil, notes.to_s) : blocks.drop(3)
+        body = comment_action == 'added' ? mrkdwn_sections(nil, notes.to_s) : blocks.drop(lead)
         header_key = "#{comment_action}_header"
         header = interpolate(message('thread_notifications', header_key),
           { product_name: message('work_objects', 'product_name'), id: issue.id,
@@ -691,7 +685,13 @@ module Slackmine
                  event: event || text(event_label(noun, action)), icon: event_icon(action, noun: noun),
                  project: text(project.name), subject: text(subject), id: id,
                  product_name: text(raw_message('work_objects', 'product_name')),
-                 noun: text(noun), action: text(action), avatar: avatar }
+                 noun: text(noun), action: text(action), avatar: avatar,
+                 link: id ? "<#{url("/issues/#{id}")}|##{id} #{text(subject)}>" : text(subject) }
+      if compact_issue_layout? && %w[issue comment].include?(key)
+        fallback = DEFAULT_MESSAGES.dig('compact_notification_headers', key)
+        heading = interpolate(raw_message('compact_notification_headers', key) || fallback, values, fallback: fallback)
+        return avatar.empty? ? heading.gsub(/[ \t]{2,}/, ' ').strip : heading
+      end
       configured = Slackmine.message_settings
       # Preserve existing update-only templates until a new header is configured.
       legacy = configured.dig('templates', 'issue_updated_header') if noun == 'Issue' && action == 'updated'
@@ -701,6 +701,27 @@ module Slackmine
       fallback = DEFAULT_MESSAGES.dig('notification_headers', key) || '%{icon} %{actor} *%{event}*'
       heading = interpolate(raw_message('notification_headers', key) || fallback, values, fallback: fallback)
       avatar.empty? ? heading.gsub(/[ \t]{2,}/, ' ').strip : heading
+    end
+
+    # Issue and Issue-comment notifications only: the heading carries the
+    # Issue link, and dividers/section labels collapse into plain lines.
+    def compact_issue_layout?
+      Slackmine.effective_config.dig('slack', 'compact_layout') == true
+    end
+
+    def changes_section_blocks(changes)
+      return [] if changes.empty?
+      unless compact_issue_layout?
+        return [{ 'type' => 'divider' }, section_text("*#{text(section_label('changes'))}*"), *change_field_blocks(changes)]
+      end
+
+      remaining = changes.map { |label, value| "*#{text(label)}*: #{value}" }.join("\n")
+      sections = []
+      until remaining.empty?
+        part, remaining = split_section_text(remaining, 2800)
+        sections << section_text(part)
+      end
+      sections
     end
 
     def event_icon(action, noun: 'Issue')
@@ -952,7 +973,9 @@ module Slackmine
       end
       return if shown.empty?
 
-      blocks << { 'type' => 'divider' } unless blocks.last&.dig('type') == 'divider'
+      unless blocks.last&.dig('type') == 'divider' || (kind == 'issue' && compact_issue_layout?)
+        blocks << { 'type' => 'divider' }
+      end
       blocks << section_text("*#{text(section_label('metadata'))}*")
       shown.each_slice(10) do |slice|
         blocks << { 'type' => 'section', 'expand' => true, 'fields' => slice }
@@ -1134,8 +1157,9 @@ module Slackmine
       return result unless NotificationCoalescing.window_seconds.positive?
 
       attachment = result.fetch('attachments').first
+      header_count = compact_issue_layout? ? 1 : 2
       attachment['blocks'] = attachment.fetch('blocks').each_with_index.map do |block, index|
-        role = if index < 2 then 'header'
+        role = if index < header_count then 'header'
                elsif index >= metadata_start then 'metadata'
                elsif index >= content_end then 'changes'
                else 'body'

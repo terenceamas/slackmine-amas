@@ -373,6 +373,25 @@ Updates with a public comment, such as a closing note, are still notified. The s
 under `projects.<identifier>.slack`. Issue creation, comment edits and other
 status changes are unaffected.
 
+### Compact layout
+
+`slack.compact_layout: true` shortens Issue and Issue comment notifications:
+
+```text
+🔄 #5539 sandbox v2.0.5 Issue updated by Alice
+Added comment
+Every time
+Status: In progress → Testing
+```
+
+The heading carries the Issue link instead of a separate title line, dividers
+and the **Changes** heading are removed, and each change is one
+`Field: old → new` line, including coalesced notifications. Comments and the
+**Metadata** section keep their usual format. Customize the heading with
+`messages.compact_notification_headers.issue` / `.comment`, which support the
+`notification_headers` variables plus `%{link}`. Other notification types are
+unchanged. Defaults to false; project overrides are supported.
+
 ## Notification content
 
 ![Notification content](docs/images/features/notification-formatting.webp)

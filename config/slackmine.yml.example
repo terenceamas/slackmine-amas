@@ -168,6 +168,11 @@ slack:
   # Requires slack.events.app_id and groups:history / channels:history.
   # Search is bounded to 3 pages of up to 100 channel messages each.
   comment_notifications_in_threads: false
+  # Shorter Issue and Issue-comment notifications: the heading links the Issue
+  # (messages.compact_notification_headers), dividers are removed, and each
+  # change is one "Field: old → new" line. Metadata keeps its usual fields.
+  # Other notification types are unchanged. Defaults to false; project overrides supported.
+  compact_layout: false
   # Skip Issue update notifications that change the status to one of these
   # status IDs without a comment, e.g. when closing many Issues at the end of
   # a project. The whole update is skipped, including other fields changed in

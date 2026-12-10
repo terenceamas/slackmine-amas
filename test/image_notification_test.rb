@@ -4363,6 +4363,73 @@ class NotificationDisplaySettingsTest < Minitest::Test
     end
   end
 
+  def compact_layout_fixture
+    issue = OpenStruct.new(id: 7, subject: 'Subject', description: '', project: OpenStruct.new(name: 'Agentic'),
+                           tracker: OpenStruct.new(name: 'Task'))
+    status = OpenStruct.new(property: 'attr', prop_key: 'subject', old_value: 'Old', value: 'Subject')
+    [issue, OpenStruct.new(name: 'Alice'), status, [['Status', '待測試 → 已測試'], ['Priority', 'Low → High']]]
+  end
+
+  def test_compact_layout_links_heading_and_removes_dividers
+    issue, actor, status, changes = compact_layout_fixture
+    Slackmine.stub(:config, { 'slack' => { 'compact_layout' => true } }) do
+      Slackmine::Formatter.stub(:change_fields, changes) do
+        [Slackmine::Formatter.journal_payload(issue, actor: actor, notes: 'Every time', details: [status]),
+         Slackmine::Formatter.issue_payload(issue, actor: actor, action: 'updated', details: [status])].each do |payload|
+          blocks = payload.dig('attachments', 0, 'blocks')
+          heading = blocks.first.dig('text', 'text')
+          assert_match(/\A🔄 \*<[^|>]*\/issues\/7\|#7 Subject>\* Issue updated by Alice\z/, heading)
+          assert_empty blocks.select { |block| block['type'] == 'divider' }
+          texts = blocks.map { |block| block.dig('text', 'text') }
+          refute_includes texts, '*Changes*'
+          assert_includes texts, "*Status*: 待測試 → 已測試\n*Priority*: Low → High"
+          assert_equal 1, texts.count { |value| value.to_s.include?('|#7 Subject>') }
+          assert_includes texts, '*Metadata*'
+          assert blocks.any? { |block| block['fields'] }, 'metadata keeps two-column fields'
+        end
+        comment = Slackmine::Formatter.journal_payload(issue, actor: actor, notes: 'Every time', details: [status])
+        assert_includes comment.dig('attachments', 0, 'blocks').map { |block| block.dig('text', 'text') }.join("\n"), 'Added comment'
+      end
+    end
+  end
+
+  def test_compact_layout_header_template_is_customizable_and_off_by_default
+    issue, actor, status, changes = compact_layout_fixture
+    Slackmine::Formatter.stub(:change_fields, changes) do
+      Slackmine.stub(:config, {}) do
+        blocks = Slackmine::Formatter.journal_payload(issue, actor: actor, notes: '', details: [status]).dig('attachments', 0, 'blocks')
+        assert_equal '🔄 Alice *Issue updated*', blocks.first.dig('text', 'text')
+        assert blocks.any? { |block| block['type'] == 'divider' }
+        assert_includes blocks.map { |block| block.dig('text', 'text') }, '*Changes*'
+      end
+      settings = { 'slack' => { 'compact_layout' => true },
+                   'messages' => { 'compact_notification_headers' => { 'issue' => '%{icon} %{link} %{actor}' } } }
+      Slackmine.stub(:config, settings) do
+        heading = Slackmine::Formatter.issue_payload(issue, actor: actor, action: 'updated', details: [status])
+                                      .dig('attachments', 0, 'blocks', 0, 'text', 'text')
+        assert_match(/\A🔄 <[^|>]*\/issues\/7\|#7 Subject> Alice\z/, heading)
+      end
+    end
+  end
+
+  def test_compact_layout_coalescing_keeps_one_line_changes
+    issue, actor, status, changes = compact_layout_fixture
+    settings = { 'slack' => { 'compact_layout' => true, 'notification_coalescing' => { 'enabled' => true } } }
+    Slackmine.stub(:config, settings) do
+      Slackmine::Formatter.stub(:change_fields, changes) do
+        payload = Slackmine::Formatter.journal_payload(issue, actor: actor, notes: 'Every time', details: [status])
+        roles = payload.dig('attachments', 0, 'blocks').map { |block| block['_slackmine_part'] }
+        assert_equal 'header', roles[0]
+        assert_equal 'body', roles[1]
+      end
+      parts = { 'header' => [Slackmine::Formatter.section_text('Heading')], 'body' => [], 'metadata' => [],
+                'changes' => [{ 'label' => 'Status', 'value' => 'A → B → C' }] }
+      rendered = Slackmine::NotificationCoalescing.render_parts({ 'attachments' => [{ 'blocks' => [] }] }, parts)
+      blocks = rendered.dig('attachments', 0, 'blocks')
+      assert_equal ['Heading', '*Status*: A → B → C'], blocks.map { |block| block.dig('text', 'text') }
+    end
+  end
+
   def test_issue_metadata_is_shown_on_creation_and_updates_but_not_comments
     project = OpenStruct.new(name: 'Agentic')
     issue = OpenStruct.new(id: 7, subject: 'Subject', description: '', project: project,

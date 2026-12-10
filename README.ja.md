@@ -337,6 +337,24 @@ slack:
 初期値は無効で、`projects.<identifier>.slack` で上書きできます。
 チケット作成、コメント編集、他のステータスへの変更には影響しません。
 
+### 簡潔な表示
+
+`slack.compact_layout: true` で、チケットとチケットコメントの通知を短くします。
+
+```text
+🔄 #5539 sandbox v2.0.5 チケットを更新（Alice）
+追加コメント
+毎回実施
+ステータス: 対応中 → テスト待ち
+```
+
+見出しにチケットのリンクを含めて件名の行を省き、区切り線と **変更内容** 見出しを省き、
+変更を `項目: 変更前 → 変更後` の1行で表示します。投稿の編集でまとめた通知も同じです。
+コメントと **メタデーター** 欄は通常どおりです。見出しは
+`messages.compact_notification_headers.issue` / `.comment` で変更でき、
+`notification_headers` の変数に加えて `%{link}` を使えます。
+他の種類の通知は変わりません。初期値はfalseで、プロジェクトごとに上書きできます。
+
 ## 通知内容
 
 ![通知内容](docs/images/features/notification-formatting.webp)

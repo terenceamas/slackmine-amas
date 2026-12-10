@@ -253,6 +253,11 @@ messages:
   images:
     alt: Image
     link_label: 'Image: %{name}'
+  # Used instead of notification_headers when slack.compact_layout is true.
+  # Supports the same variables, plus link (the linked "#id subject").
+  compact_notification_headers:
+    issue: "%{icon} *%{link}* %{event} by %{actor}"
+    comment: "%{icon} *%{link}* %{event} by %{actor}"
   # Headers support avatar, actor, event, icon, project, subject, product_name, noun, action.
   # Issue and Comment headers also support id. Override per project as needed.
   # Avatars are disabled by default; add %{avatar} explicitly to display one.
