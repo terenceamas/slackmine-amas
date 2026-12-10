@@ -373,6 +373,36 @@ Updates with a public comment, such as a closing note, are still notified. The s
 under `projects.<identifier>.slack`. Issue creation, comment edits and other
 status changes are unaffected.
 
+### Project groups and muting projects
+
+`project_groups` shares overrides between several projects. A group accepts
+the same keys as `projects.<identifier>` (`slack`, `events`, `users`,
+`due_reminders`) and lists its members by identifier:
+
+```yaml
+project_groups:
+  personal:
+    projects: [personal-alice, personal-bob]
+    events: false
+```
+
+Settings apply in the order global, groups (in file order), then
+`projects.<identifier>`. Subprojects are not added automatically.
+`events: false`, in a group, a project or globally, turns off every Slack
+channel notification for that scope; an `events` map in a more specific
+scope replaces it. Other features, such as due-date DMs, are unaffected.
+YAML anchors and aliases are not supported in `slackmine.yml`.
+
+### Do not notify Slack checkbox
+
+`slack.mute_checkbox: true` adds a **Do not notify Slack** checkbox to the
+Issue new form and to the notes section of the edit form. When it is checked,
+that save sends no Slack channel notification: the Issue creation or update,
+its comment, and time logged in the same form. The box is unchecked on every
+new form. Redmine email notifications are unaffected. Anyone who can create or
+edit the Issue can use it. The setting is checked again on submission and
+supports project and group overrides; it defaults to false.
+
 ## Notification content
 
 ![Notification content](docs/images/features/notification-formatting.webp)

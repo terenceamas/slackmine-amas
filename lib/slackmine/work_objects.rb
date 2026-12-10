@@ -9,11 +9,8 @@ module Slackmine
 
     def integrations
       scopes = [Slackmine.config]
-      projects = Slackmine.config['projects']
-      if projects.is_a?(Hash)
-        projects.each_value do |override|
-          scopes << Slackmine.merge_config(scopes.first, override) if override.is_a?(Hash)
-        end
+      Slackmine.override_configs.each do |override|
+        scopes << Slackmine.merge_config(scopes.first, override)
       end
       scopes.map do |scope|
         slack = scope['slack']

@@ -148,12 +148,33 @@ module Slackmine
     value.is_a?(Hash) ? value : {}
   end
 
+  # Group settings (project_groups.<name>, listed by identifier) apply first,
+  # in file order; projects.<identifier> then overrides them.
   def project_config(project)
     return {} unless project
 
+    identifier = project.identifier.to_s
+    merged = {}
+    project_groups.each_value do |group|
+      next unless Array(group['projects']).map(&:to_s).include?(identifier)
+
+      merged = merge_config(merged, group.reject { |key, _| key == 'projects' })
+    end
     projects = config['projects']
-    settings = projects[project.identifier.to_s] if projects.is_a?(Hash)
-    settings.is_a?(Hash) ? settings : {}
+    settings = projects[identifier] if projects.is_a?(Hash)
+    settings.is_a?(Hash) ? merge_config(merged, settings) : merged
+  end
+
+  def project_groups
+    groups = config['project_groups']
+    groups.is_a?(Hash) ? groups.select { |_, group| group.is_a?(Hash) } : {}
+  end
+
+  # Every group and project override, for features that scan all overrides.
+  def override_configs
+    projects = config['projects']
+    overrides = project_groups.values.map { |group| group.reject { |key, _| key == 'projects' } }
+    overrides + (projects.is_a?(Hash) ? projects.values.select { |settings| settings.is_a?(Hash) } : [])
   end
 
   def merge_config(base, overrides)
@@ -339,13 +360,12 @@ module Slackmine
   end
 
   def due_reminder_max_days
-    projects = config['projects']
-    project_days = projects.is_a?(Hash) ? projects.values.each_with_object([]) do |settings, days_list|
-      next unless settings.is_a?(Hash) && settings['due_reminders'].is_a?(Hash)
+    project_days = override_configs.each_with_object([]) do |settings, days_list|
+      next unless settings['due_reminders'].is_a?(Hash)
 
       days = Integer(settings['due_reminders']['days'], exception: false)
       days_list << days if days && days.between?(0, 365)
-    end : []
+    end
     ([due_reminder_settings[:days]] + project_days).max
   end
 
@@ -415,9 +435,7 @@ module Slackmine
     key = event.to_s
     raise ArgumentError, "Unknown Slack notification event: #{key}" unless EVENT_KEYS.include?(key)
 
-    projects = config['projects']
-    project_config = projects[project.identifier.to_s] if projects.is_a?(Hash) && project
-    project_events = project_config['events'] if project_config.is_a?(Hash)
+    project_events = project_config(project)['events']
     events = config['events']
     if key == 'issue_updated' || ISSUE_DETAIL_EVENTS.include?(key)
       return false unless configured_event_enabled?(project_events, events, ISSUE_UPDATE_PARENT_PATH,
@@ -431,6 +449,8 @@ module Slackmine
 
   def configured_event_enabled?(project_events, events, path, legacy_key:, default:)
     [project_events, events].each do |scope|
+      # events: false turns off every channel notification for that scope.
+      return false if scope == false
       next unless scope.is_a?(Hash)
 
       found, value = nested_event_value(scope, path)
@@ -452,6 +472,7 @@ module Slackmine
 
   def enqueue(payload, project:, event: nil, image_names: [], journal_id: nil, issue_id: nil, source: nil)
     return unless project
+    return if NotificationMute.silenced?
     return if event && !event_enabled?(project, event)
     context = NotificationSafety.context(project, event, issue_id, journal_id, source: source)
     return unless context
@@ -783,6 +804,7 @@ require_relative 'slackmine/job_monitor'
 require_relative 'slackmine/url_preview'
 require_relative 'slackmine/notification_safety'
 require_relative 'slackmine/notification_coalescing'
+require_relative 'slackmine/notification_mute'
 require_relative 'slackmine/mail_preference'
 require_relative 'slackmine/use_slack_avatars'
 

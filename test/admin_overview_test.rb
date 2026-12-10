@@ -46,6 +46,7 @@ class AdminOverviewTest < Minitest::Test
   def test_all_example_keys_and_default_message_keys_have_descriptions_in_both_languages
     config = YAML.safe_load(File.read(File.expand_path('../config/slackmine.yml.example', __dir__)))
     config.delete('projects')
+    config.delete('project_groups')
     config['messages'] = Slackmine::Formatter::DEFAULT_MESSAGES
     %w[ja en].each do |locale|
       labels = YAML.safe_load(File.read(File.expand_path("../config/locales/slackmine_admin.#{locale}.yml", __dir__))).fetch(locale)

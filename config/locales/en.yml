@@ -1,3 +1,5 @@
 en:
+  label_slackmine_silent_notification: "Do not notify Slack"
+  text_slackmine_silent_notification: "Changes saved now send no Slack notification. Email notifications are unaffected."
   label_slack_suppress_mail: "Skip email for notifications covered by Slack"
   text_slack_suppress_mail: "Skip supported notification emails when Slack notifications are enabled and your mapped Slack account belongs to the destination channel. Account and security emails are unaffected. Slack delivery success is not checked."

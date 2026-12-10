@@ -1,0 +1,14 @@
+<% name = Slackmine::NotificationMute::PARAM %>
+<% checked = Slackmine::NotificationMute.checked?(params) %>
+<% if tabular %>
+<p id="slackmine-silent-notification">
+  <%= label_tag name, l(:label_slackmine_silent_notification) %>
+  <%= check_box_tag name, '1', checked %>
+  <em class="info"><%= l(:text_slackmine_silent_notification) %></em>
+</p>
+<% else %>
+<p id="slackmine-silent-notification">
+  <label for="<%= name %>"><%= check_box_tag name, '1', checked %> <%= l(:label_slackmine_silent_notification) %></label>
+  <em class="info"><%= l(:text_slackmine_silent_notification) %></em>
+</p>
+<% end %>

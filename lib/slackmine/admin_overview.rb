@@ -27,6 +27,7 @@ module Slackmine
       'slack.body_diff' => true, 'slack.attachment_color' => '#6D5DFB',
       'slack.issue_changes_when_hidden' => true, 'due_reminders.enabled' => true,
       'slack.silent_status_changes.enabled' => false, 'slack.silent_status_changes.status_ids' => nil,
+      'slack.mute_checkbox' => false,
       'due_reminders.days' => 3, 'due_reminders.colors.overdue' => '#D92D20',
       'due_reminders.colors.today' => '#F79009', 'due_reminders.colors.upcoming' => :conditional,
       'channel_id' => nil
@@ -123,7 +124,7 @@ module Slackmine
       slack.notification_coalescing.enabled slack.notification_coalescing.seconds slack.notification_coalescing.extend_while_latest
       slack.events.app_id slack.events.team_id slack.events.signing_secret
       slack.body_diff slack.attachment_color slack.issue_changes_when_hidden
-      slack.silent_status_changes.enabled slack.silent_status_changes.status_ids
+      slack.silent_status_changes.enabled slack.silent_status_changes.status_ids slack.mute_checkbox
       due_reminders.enabled due_reminders.days due_reminders.colors.overdue
       due_reminders.colors.today due_reminders.colors.upcoming channel_id
       messages.work_objects.product_name messages.work_objects.display_type
@@ -195,7 +196,7 @@ module Slackmine
     end
 
     def settings(project)
-      settings = Slackmine.effective_config(project).reject { |key, _| key == 'projects' }
+      settings = Slackmine.effective_config(project).reject { |key, _| %w[projects project_groups].include?(key) }
       settings = Slackmine.merge_config(settings, 'slack' => { 'bot_token' => Slackmine.bot_token(project) })
       settings['messages'] = Slackmine.merge_config(Slackmine::Formatter::DEFAULT_MESSAGES, Slackmine.message_settings(project))
       fallback = settings.dig('slack', 'attachment_color')

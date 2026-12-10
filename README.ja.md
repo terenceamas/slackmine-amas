@@ -337,6 +337,33 @@ slack:
 初期値は無効で、`projects.<identifier>.slack` で上書きできます。
 チケット作成、コメント編集、他のステータスへの変更には影響しません。
 
+### プロジェクトグループとプロジェクト単位の通知停止
+
+`project_groups` で複数のプロジェクトに同じ上書き設定を適用できます。
+グループには `projects.<identifier>` と同じキー（`slack`、`events`、`users`、`due_reminders`）を書き、
+対象プロジェクトを識別子で列挙します。
+
+```yaml
+project_groups:
+  personal:
+    projects: [personal-alice, personal-bob]
+    events: false
+```
+
+全体設定、グループ（ファイルの記載順）、`projects.<identifier>` の順に適用します。
+子プロジェクトは自動では含まれません。
+グループ・プロジェクト・全体のいずれかで `events: false` を指定すると、その範囲のSlackチャンネル通知をすべて停止します。
+より具体的な範囲で `events` を指定すると、そちらが優先されます。期日リマインダーのDMなど他の機能には影響しません。
+`slackmine.yml` ではYAMLのアンカーとエイリアスは使えません。
+
+### 「Slackに通知しない」チェックボックス
+
+`slack.mute_checkbox: true` で、チケット作成画面と編集画面の注記欄に **Slackに通知しない** チェックボックスを表示します。
+チェックして保存すると、その保存によるSlackチャンネル通知（チケットの作成・更新、コメント、同じ画面で記録した作業時間）を送りません。
+チェックは毎回オフの状態で表示されます。Redmineのメール通知には影響しません。
+チケットを作成・編集できるユーザーなら誰でも使えます。送信時にも設定を再確認し、
+プロジェクト・グループごとの上書きに対応します。初期値はfalseです。
+
 ## 通知内容
 
 ![通知内容](docs/images/features/notification-formatting.webp)

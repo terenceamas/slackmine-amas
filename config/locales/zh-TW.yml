@@ -1,0 +1,3 @@
+zh-TW:
+  label_slackmine_silent_notification: "不發送 Slack 通知"
+  text_slackmine_silent_notification: "這次儲存的變更不會發送 Slack 通知，Email 通知不受影響。"

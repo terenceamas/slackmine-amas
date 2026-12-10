@@ -176,6 +176,12 @@ slack:
   silent_status_changes:
     enabled: false
     status_ids: [5, 6]
+  # Show a "Do not notify Slack" checkbox on the Issue new and edit forms.
+  # When checked, that save sends no Slack channel notifications: the Issue
+  # creation/update, its comment, and time logged in the same form.
+  # Redmine email notifications are unaffected. Anyone who can create or edit
+  # the Issue can use it. Defaults to false; project and group overrides supported.
+  mute_checkbox: false
   # Immediately post the first Issue notification, then merge subsequent
   # changes for the same Issue/destination by editing that message.
   # Show one heading and changes section; repeated fields form a value history.
@@ -365,6 +371,17 @@ events:
 
   project:
     updated: true
+
+# Share overrides between projects. A group accepts the same keys as
+# projects.<identifier> (slack, events, users, due_reminders) and lists its
+# members by identifier; subprojects are not added automatically.
+# A project in several groups applies them in file order, then its own
+# projects.<identifier> settings override the group values.
+# events: false turns off every Slack channel notification for the members.
+project_groups:
+  personal:
+    projects: [personal-alice, personal-bob]
+    events: false
 
 # Resolve each level child-to-root: explicit channel, then automatic name match.
 # Use the global default only when no project in the hierarchy resolves a channel.
