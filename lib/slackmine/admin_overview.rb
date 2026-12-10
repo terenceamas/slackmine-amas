@@ -26,6 +26,7 @@ module Slackmine
       'slack.events.team_id' => nil, 'slack.events.signing_secret' => nil,
       'slack.body_diff' => true, 'slack.attachment_color' => '#6D5DFB',
       'slack.issue_changes_when_hidden' => true, 'due_reminders.enabled' => true,
+      'slack.silent_status_changes.enabled' => false, 'slack.silent_status_changes.status_ids' => nil,
       'due_reminders.days' => 3, 'due_reminders.colors.overdue' => '#D92D20',
       'due_reminders.colors.today' => '#F79009', 'due_reminders.colors.upcoming' => :conditional,
       'channel_id' => nil
@@ -122,6 +123,7 @@ module Slackmine
       slack.notification_coalescing.enabled slack.notification_coalescing.seconds slack.notification_coalescing.extend_while_latest
       slack.events.app_id slack.events.team_id slack.events.signing_secret
       slack.body_diff slack.attachment_color slack.issue_changes_when_hidden
+      slack.silent_status_changes.enabled slack.silent_status_changes.status_ids
       due_reminders.enabled due_reminders.days due_reminders.colors.overdue
       due_reminders.colors.today due_reminders.colors.upcoming channel_id
       messages.work_objects.product_name messages.work_objects.display_type

@@ -1269,6 +1269,53 @@ class EventConfigurationTest < Minitest::Test
     end
   end
 
+  def silent_status_capture(settings, notes:, details:)
+    captured = []
+    Slackmine.stub(:config, settings) do
+      Slackmine::Formatter.stub(:journal_payload, ->(*) { { 'text' => 'Comment' } }) do
+        Slackmine::Formatter.stub(:issue_payload, ->(*) { { 'text' => 'Update' } }) do
+          Slackmine.stub(:enqueue, ->(payload, **_options) { captured << payload }) do
+            item = journal
+            item.notes = notes
+            item.details = details
+            item.send(:notify_slack_journal_created)
+          end
+        end
+      end
+    end
+    captured
+  end
+
+  def test_silent_status_changes_skip_closing_without_comment
+    settings = { 'slack' => { 'silent_status_changes' => { 'enabled' => true, 'status_ids' => [5, 6] } } }
+    closed = OpenStruct.new(property: 'attr', prop_key: 'status_id', old_value: '2', value: '5')
+    other = OpenStruct.new(property: 'attr', prop_key: 'done_ratio', old_value: '50', value: '100')
+    assert_empty silent_status_capture(settings, notes: '', details: [closed, other])
+    assert_empty silent_status_capture(settings, notes: "  \n", details: [closed])
+  end
+
+  def test_silent_status_changes_keep_comments_other_statuses_and_disabled_setting
+    closed = OpenStruct.new(property: 'attr', prop_key: 'status_id', old_value: '2', value: '5')
+    resolved = OpenStruct.new(property: 'attr', prop_key: 'status_id', old_value: '2', value: '3')
+    enabled = { 'slack' => { 'silent_status_changes' => { 'enabled' => true, 'status_ids' => [5, 6] } } }
+    assert_equal 1, silent_status_capture(enabled, notes: 'Closing note', details: [closed]).length
+    assert_equal 1, silent_status_capture(enabled, notes: '', details: [resolved]).length
+    [{}, { 'slack' => { 'silent_status_changes' => { 'enabled' => false, 'status_ids' => [5] } } },
+     { 'slack' => { 'silent_status_changes' => { 'enabled' => true, 'status_ids' => [] } } }].each do |settings|
+      assert_equal 1, silent_status_capture(settings, notes: '', details: [closed]).length, settings.inspect
+    end
+  end
+
+  def test_silent_status_changes_support_project_override
+    closed = OpenStruct.new(property: 'attr', prop_key: 'status_id', old_value: '2', value: '5')
+    settings = { 'slack' => { 'silent_status_changes' => { 'enabled' => true, 'status_ids' => [5] } },
+                 'projects' => { 'agentic' => { 'slack' => { 'silent_status_changes' => { 'enabled' => false } } } } }
+    assert_equal 1, silent_status_capture(settings, notes: '', details: [closed]).length
+    settings = { 'projects' => { 'agentic' => { 'slack' => {
+      'silent_status_changes' => { 'enabled' => true, 'status_ids' => ['5'] } } } } }
+    assert_empty silent_status_capture(settings, notes: '', details: [closed])
+  end
+
   def test_thread_routing_hint_is_only_added_to_comment_only_updates
     captured = []
     settings = { 'slack' => { 'comment_notifications_in_threads' => true } }

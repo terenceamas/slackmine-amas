@@ -23,6 +23,7 @@ module Slackmine
       return if Thread.current[:slackmine_thread_comment] &&
                 Slackmine.effective_config(issue.project).dig('slack', 'suppress_thread_comment_notifications') != false
       return if issue.is_private? || private_notes?
+      return if silent_status_change?(issue)
 
       comment_enabled = !notes.to_s.strip.empty? && Slackmine.event_enabled?(issue.project, 'comment_added')
       enabled_details = Slackmine::Formatter.public_changes(details).select do |detail|
@@ -83,6 +84,24 @@ module Slackmine
         project: issue.project, event: event,
         image_names: image_names, journal_id: id, source: self
       )
+    end
+
+    # A journal without a comment that moves the Issue into one of the
+    # configured statuses (e.g. closing at the end of a project) is skipped
+    # entirely, including any other fields changed in the same save.
+    def silent_status_change?(issue)
+      return false unless notes.to_s.strip.empty?
+
+      settings = Slackmine.effective_config(issue.project).dig('slack', 'silent_status_changes')
+      return false unless settings.is_a?(Hash) && settings['enabled'] == true
+
+      status_ids = Array(settings['status_ids']).map(&:to_s)
+      return false if status_ids.empty?
+
+      Array(details).any? do |detail|
+        detail.respond_to?(:property) && detail.property == 'attr' &&
+          detail.prop_key.to_s == 'status_id' && status_ids.include?(detail.value.to_s)
+      end
     end
 
     def slack_event_for_detail(detail)

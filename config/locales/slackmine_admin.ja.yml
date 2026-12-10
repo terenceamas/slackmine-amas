@@ -88,6 +88,8 @@ ja:
     slack_body_diff: "本文変更の差分表示をまとめて切り替える旧形式の設定です。種類ごとの指定もできます。"
     slack_attachment_color: "Slack通知の左側の色です。#から始まる6桁の16進数を指定します。"
     slack_issue_changes_when_hidden: "通知の項目一覧で非表示にしたチケット項目も、変更があった場合は差分に表示します。"
+    slack_silent_status_changes_enabled: "コメントなしでstatus_idsのステータスに変更するチケット更新を通知しません。初期値はfalseです。"
+    slack_silent_status_changes_status_ids: "コメントなしの変更を通知しないワークフローのステータスID。"
     due_reminders_enabled: "期日リマインダーのDM送信を有効にします。定期実行には別途rakeタスクのスケジュールが必要です。"
     due_reminders_days: "期日の何日前からリマインダーを送るかです。既定は3日で、期限超過も対象です。CLIの日数指定が優先されます。"
     due_reminders_colors_overdue: "期限超過のリマインダーの色です。"

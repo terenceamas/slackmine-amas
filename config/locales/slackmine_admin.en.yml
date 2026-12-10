@@ -88,6 +88,8 @@ en:
     slack_body_diff: "Legacy overall switch for body diffs. Per-content-type switches are also supported."
     slack_attachment_color: "Slack notification attachment border color, expressed as a six-digit hexadecimal color beginning with #."
     slack_issue_changes_when_hidden: "Include changes to issue fields hidden from notification metadata in the change list."
+    slack_silent_status_changes_enabled: "Skip issue update notifications that change the status to one of status_ids without a comment. Defaults to false."
+    slack_silent_status_changes_status_ids: "Workflow status IDs whose comment-less status changes are not notified."
     due_reminders_enabled: "Enable due-reminder DMs. Periodic delivery requires separately scheduling the rake task."
     due_reminders_days: "Days before the due date to begin reminders; defaults to 3 and includes overdue issues. A CLI days option takes precedence."
     due_reminders_colors_overdue: "Color used for overdue reminders."

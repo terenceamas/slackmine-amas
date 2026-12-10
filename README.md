@@ -354,6 +354,25 @@ notification, without a second file notification. Redmine has no standard
 Document/file/forum edit or deletion emails; these operations add only Slack
 notifications. Due-reminder email remains outside mail suppression.
 
+### Silent status changes
+
+Closing many Issues at once, for example at the end of a project, otherwise
+sends one notification per Issue. `slack.silent_status_changes` skips Issue
+updates that change the status to one of the listed status IDs without a
+comment:
+
+```yaml
+slack:
+  silent_status_changes:
+    enabled: true
+    status_ids: [5, 6] # workflow status IDs, not names
+```
+
+The whole update is skipped, including other fields changed in the same save.
+Updates with a public comment, such as a closing note, are still notified. The setting is disabled by default and can be overridden
+under `projects.<identifier>.slack`. Issue creation, comment edits and other
+status changes are unaffected.
+
 ## Notification content
 
 ![Notification content](docs/images/features/notification-formatting.webp)

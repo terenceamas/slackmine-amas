@@ -320,6 +320,23 @@ Wiki ページ、News、作業時間、Version の削除通知は、後から追
 標準メールのない変更・削除操作ではSlack通知だけを追加します。
 期日リマインダーのメールは抑制対象外です。
 
+### 特定ステータスへの変更を通知しない
+
+プロジェクト終了時などにチケットをまとめて終了すると、チケットごとに通知が送られます。
+`slack.silent_status_changes` を有効にすると、コメントなしで指定したステータスIDに変更する更新を通知しません。
+
+```yaml
+slack:
+  silent_status_changes:
+    enabled: true
+    status_ids: [5, 6] # ステータス名ではなくID
+```
+
+同じ保存で変更された他の項目も含め、その更新全体を通知しません。
+コメント付きの更新は通常どおり通知します。
+初期値は無効で、`projects.<identifier>.slack` で上書きできます。
+チケット作成、コメント編集、他のステータスへの変更には影響しません。
+
 ## 通知内容
 
 ![通知内容](docs/images/features/notification-formatting.webp)

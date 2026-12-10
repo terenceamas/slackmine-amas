@@ -168,6 +168,14 @@ slack:
   # Requires slack.events.app_id and groups:history / channels:history.
   # Search is bounded to 3 pages of up to 100 channel messages each.
   comment_notifications_in_threads: false
+  # Skip Issue update notifications that change the status to one of these
+  # status IDs without a comment, e.g. when closing many Issues at the end of
+  # a project. The whole update is skipped, including other fields changed in
+  # the same save. Updates with a comment are still notified.
+  # Use workflow status IDs, not names. Defaults to disabled; project overrides supported.
+  silent_status_changes:
+    enabled: false
+    status_ids: [5, 6]
   # Immediately post the first Issue notification, then merge subsequent
   # changes for the same Issue/destination by editing that message.
   # Show one heading and changes section; repeated fields form a value history.
