@@ -3534,6 +3534,29 @@ class WorkObjectDetailsTest < Minitest::Test
     end
   end
 
+  def test_detail_tables_are_vertical_only_in_display_and_modal_keeps_raw_markdown
+    prepare_action_issue
+    raw = "概要\r\n\r\n| ホスト | 停止 | PID |\r\n| :--- | --- | ---: |\r\n" \
+          "| `ad` | 11:53 | `86994` |\r\n| mx2 | 11:54 | 42 |\r\n\r\n補足"
+    @issue.description = raw
+    field = capture_details.first[1].dig('metadata', 'entity_payload', 'fields', 'description')
+    assert_equal "概要\n\n**`ad`**\n- 停止　11:53\n- PID　`86994`\n\n**mx2**\n- 停止　11:54\n- PID　42\n\n補足", field['value']
+    refute field.key?('edit')
+    modal = WORK.edit_modal(@issue, @user, {})
+    assert_equal raw, modal['blocks'].find { |block| block['block_id'] == 'description' }.dig('element', 'initial_value')
+    assert_equal raw, @issue.description
+    assert_equal [{ 'type' => 'markdown', 'text' => raw.gsub("\r\n", "\n") }], Slackmine::Formatter.mrkdwn_sections(nil, raw)
+  end
+
+  def test_detail_tables_preserve_code_and_handle_multiple_tables_and_escaped_pipes
+    code = "```md\nA | B\n--- | ---\nx | y\n```"
+    table = "名前 | 値\n--- | ---\na | x\\|y"
+    rendered = "**a**\n- 値　x|y"
+    assert_equal [code, rendered, rendered].join("\n\n"),
+                 Slackmine::Formatter.detail_description([code, table, table].join("\n\n"))
+    assert_equal 10_000, Slackmine::Formatter.detail_description("A | Long label\n--- | ---\n" + "a | b\n" * 1200).length
+  end
+
   def test_description_edit_preserves_raw_text_and_saves_with_journal
     prepare_action_issue
     @issue.description = "  # Heading\n\nOriginal body\n "
