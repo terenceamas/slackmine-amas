@@ -4,7 +4,7 @@
 
 ![Slackmine — SlackとRedmineの連携](docs/assets/slackmine-icon.png)
 
-バージョン **2.1.1** 。
+バージョン **2.1.2** 。
 
 通知機能からSlackとRedmineの統合へ機能が広がったため、**Redmine Event Notifications for Slack**（`redmine_slack_notification`）から **Slackmine** に改名しました。内部名・プラグインID・設定ファイル名・エンドポイントも `slackmine` に統一し、旧名の互換対応は設けていません。
 
@@ -1388,6 +1388,7 @@ ruby -Itest test/thread_comment_feedback_cleanup_test.rb
 
 | バージョン | 主な変更 |
 | --- | --- |
+| **2.1.2** | 空白を含むファイル名の画像が Slack 通知に表示されない問題と、不正な形式のリンクで Slack リンクカードの生成時にエラーが発生する問題を修正しました。 |
 | **2.1.1** | Slack のチケット詳細パネルで、説明に含まれる Markdown の表を行ごとに縦並びで表示します。 |
 | **2.1.0** | 集約時間を過ぎても、同じチケットの通知がチャンネルの最新投稿なら追記する設定 `extend_while_latest` を追加しました。 |
 | **2.0.9** | 長いSlack通知を改行優先で分割し、コードブロックの崩れを修正しました。 |
