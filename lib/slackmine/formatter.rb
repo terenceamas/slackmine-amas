@@ -7,6 +7,8 @@ require 'uri'
 module Slackmine
   module Formatter
     AVATAR_MARKER = "\u0000slackmine_avatar\u0000".freeze
+    # CommonMark allows spaces and parentheses inside angle-bracket destinations.
+    IMAGE_REFERENCE = /!\[[^\]\n]*\]\((<[^<>\r\n]+>|[^<>)\r\n]+)\)/
     NOTIFICATION_EVENT_MARKER = "\u0000slackmine_event\u0000".freeze
     NOTIFICATION_ACTOR_MARKER = "\u0000slackmine_actor\u0000".freeze
     BODY_DIFF_MAX_CHARS = 6_000
@@ -83,8 +85,8 @@ module Slackmine
       source = value.to_s.gsub("\r\n", "\n").gsub("\r", "\n")
       source.gsub!(/```[ \t]*\w*[ \t]*\n.*?```/m) { protect_mrkdwn(Regexp.last_match(0), protected) }
       source.gsub!(/`[^`]+`/) { protect_mrkdwn(Regexp.last_match(0), protected) }
-      source.gsub!(/!\[[^\]\n]*\]\([^)\n]+\)/) do |image|
-        image_references(image).any? ? protect_mrkdwn(image, protected) : image
+      source.gsub!(IMAGE_REFERENCE) do |image|
+        image_reference_name(Regexp.last_match(1)) ? protect_mrkdwn(image, protected) : image
       end
       source = text(source)
       source.gsub!(/\[([^\]]+)\]\(([^)]+)\)/) { "<#{Regexp.last_match(2)}|#{Regexp.last_match(1)}>" }
@@ -100,12 +102,15 @@ module Slackmine
     # Only local Redmine attachment names are eligible for upload. Remote URLs
     # and paths must never be fetched on behalf of a notification.
     def image_references(value)
-      value.to_s.scan(/!\[[^\]\n]*\]\(([^)\n]+\.(?:png|jpe?g|gif))\)/i).flatten
+      value.to_s.scan(IMAGE_REFERENCE).flatten
            .uniq.select { |name| image_reference_name(name) }
     end
 
     def image_reference_name(value)
-      name = URI::DEFAULT_PARSER.unescape(value.to_s)
+      destination = value.to_s
+      destination = destination[1...-1] if destination.start_with?('<') && destination.end_with?('>')
+      name = URI::DEFAULT_PARSER.unescape(destination)
+      return unless name.valid_encoding?
       return if name.match?(/[\/\\:\x00\r\n]/)
 
       name if name.match?(/\.(?:png|jpe?g|gif)\z/i)

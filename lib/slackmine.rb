@@ -670,7 +670,7 @@ module Slackmine
       current_text = +''
       cursor = 0
       found_eligible = false
-      content.to_enum(:scan, /!\[[^\]\n]*\]\(([^)\n]+)\)/i).each do
+      content.to_enum(:scan, Formatter::IMAGE_REFERENCE).each do
         match = Regexp.last_match
         current_text << content[cursor...match.begin(0)]
         name = eligible_names[Formatter.image_reference_name(match[1])&.downcase]

@@ -1584,6 +1584,39 @@ class ImageNotificationTest < Minitest::Test
     assert_equal '![English](english.png)', Slackmine::Formatter.mrkdwn('![English](english.png)')
   end
 
+  def test_commonmark_image_destinations_in_comments
+    screenshot = 'スクリーンショット 2026-12-16 午後3.07.30@2x.png'
+    {
+      "<#{screenshot}>" => screenshot,
+      '画面.png' => '画面.png',
+      '<screen shot.png>' => 'screen shot.png',
+      '<screen%20(1)%402x.png>' => 'screen (1)@2x.png',
+      '<image123.png>' => 'image123.png',
+      'SSIDList@2x.png' => 'SSIDList@2x.png'
+    }.each do |destination, filename|
+      attachment = OpenStruct.new(id: 42, filename: filename)
+      ["![](#{destination})", "1. Preview\n![alt](#{destination})"].each do |notes|
+        names = Slackmine::Formatter.image_references(notes)
+        assert_equal [filename], names.map { |name| Slackmine::Formatter.image_reference_name(name) }
+        message = { 'blocks' => Slackmine::Formatter.mrkdwn_sections(nil, notes) }
+        Journal.stub(:find_by, journal(attachments: [attachment])) do
+          Slackmine.stub(:upload_image, ->(file, _) { assert_same attachment, file; 'F123' }) do
+            Slackmine.add_images(message, names, 1, 'token')
+          end
+        end
+        assert_equal 'F123', message['blocks'].last.dig('slack_file', 'id')
+        assert_equal filename, message['blocks'].last['alt_text']
+        refute_includes message.to_s, '!['
+      end
+    end
+  end
+
+  def test_wrapped_destinations_still_require_local_images
+    %w[https://example.com/a.png ..%2Fa.png dir%5Ca.png x%00y.png ScannerPreview.pdf].each do |name|
+      assert_empty Slackmine::Formatter.image_references("![](<#{name}>)")
+    end
+  end
+
   def test_decodes_local_image_references_without_converting_plus_to_space
     assert_equal ['F0CCRLVJFSL-image%402x.png', 'a+b.png'],
                  Slackmine::Formatter.image_references('![](F0CCRLVJFSL-image%402x.png) ![](a+b.png)')
