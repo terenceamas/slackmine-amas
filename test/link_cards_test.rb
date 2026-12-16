@@ -43,6 +43,17 @@ class LinkCardsTest < Minitest::Test
     end
   end
 
+  def test_parse_ignores_malformed_mailto
+    assert_nil CARDS.parse('mailto:s.com%3e%20%0bSent:%20December')
+  end
+
+  def test_permalink_scheme_is_case_insensitive
+    target = CARDS.parse(URL)
+    refute_nil target
+    assert_equal target, CARDS.parse(URL.sub('https:', 'HTTPS:'))
+    assert_equal target, CARDS.parse(URL.sub('https:', 'Https:'))
+  end
+
   def test_permalink_parsing_and_queries
     target = CARDS.parse(URL + '?thread_ts=1791110000.000001&cid=C123')
     assert_equal 'C123', target['channel']
