@@ -19,6 +19,7 @@ module Slackmine
     # Only parse Slack permalinks; never fetch the supplied URL itself.
     def parse(value)
       return unless value.is_a?(String) && value.length <= 2048
+      return unless value.start_with?('https://')
       uri = URI.parse(value)
       return unless uri.scheme == 'https' && uri.port == 443 && !uri.userinfo &&
                     uri.host.to_s.match?(/\A[a-z0-9][a-z0-9-]*\.slack\.com\z/i)
@@ -30,7 +31,7 @@ module Slackmine
       return if thread && !thread.match?(/\A\d+\.\d{6}\z/)
       { 'host' => uri.host.downcase, 'channel' => match[1],
         'ts' => "#{digits[0...-6]}.#{digits[-6..-1]}", 'thread_ts' => thread }
-    rescue URI::InvalidURIError, ArgumentError
+    rescue URI::Error, ArgumentError
       nil
     end
 
