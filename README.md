@@ -4,7 +4,7 @@
 
 ![Slackmine — Slack and Redmine integration](docs/assets/slackmine-icon.png)
 
-Version **2.1.0**.
+Version **2.1.2**.
 
 The plugin was renamed from **Redmine Event Notifications for Slack** (`redmine_slack_notification`) to **Slackmine** as it grew from notifications into a broader Slack–Redmine integration. Internal names, plugin ID, configuration filename and endpoints now use `slackmine`; the former names are no longer supported.
 
@@ -673,7 +673,9 @@ slack:
     add_comment: true
 ```
 
-Description editing is available in the Work Object detail pane and the Issue edit modal when Redmine allows the acting user to edit `description`. The full raw text is used, including whitespace and Markdown. Slack text inputs support at most 3,000 characters: longer existing descriptions remain read-only and the modal links to the full Redmine edit form. Long descriptions are never shortened for saving. Clearing an editable description saves an empty value. Saves recheck permissions and record changes through the normal Redmine journal and notification path.
+In the Slack Work Object detail pane, each Markdown table row in the description appears with the first cell as a heading and the remaining columns as a list of labels and values. Channel notifications and the original Redmine description stay unchanged.
+
+Users with permission to edit the description in Redmine can edit the original text, including whitespace and Markdown, in the Issue edit modal. Inline editing is also available when the pane has not reformatted a table. Slack text inputs support at most 3,000 characters: longer existing descriptions remain read-only and the modal links to the full Redmine edit form. Long descriptions are never shortened for saving. Clearing an editable description saves an empty value. Saves recheck permissions and record changes through the normal Redmine journal and notification path.
 
 With `watch: true`, both shared cards and detail panes open Watch settings showing your current state and a Watch or Unwatch submit button. The current state is checked on click, so a stale Watch/Unwatch label cannot prevent switching the setting. Opening the form does not change the watch state. Watch forms open synchronously to avoid queue delays expiring Slack modal triggers; confirmation also saves synchronously in the Web process. Input-free confirmation payloads are accepted. There is no separate `unwatch` button setting. Labels use `messages.work_objects.watch_settings`, `watching`, `not_watching`, `watch`, and `unwatch`.
 
@@ -1460,6 +1462,8 @@ version numbers are editorial labels, not a record of published releases or Git 
 
 | Version | Highlights |
 | --- | --- |
+| **2.1.2** | Display inline images with spaces in their filenames in Slack notifications and skip malformed links when generating Slack link cards. |
+| **2.1.1** | Display Markdown table rows as vertical lists in the Slack Work Object detail pane. |
 | **2.1.0** | Add the optional `extend_while_latest` setting to keep editing an Issue notification after the coalescing window while it remains the latest channel post. |
 | **2.0.9** | Preserve code blocks and prefer line boundaries when splitting long Slack notifications. |
 | **2.0.8** | Add category selection, changes, and clearing to the Slack issue edit modal. |
