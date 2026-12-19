@@ -364,6 +364,19 @@ project_groups:
 チケットを作成・編集できるユーザーなら誰でも使えます。送信時にも設定を再確認し、
 プロジェクト・グループごとの上書きに対応します。初期値はfalseです。
 
+### チケット行にトラッカーを表示
+
+`slack.tracker_in_title: true` で、チケット通知とチケットコメント通知の見出しの下にあるチケットリンクの前に
+トラッカー名を表示します。**Metadata** を開かなくてもチケットの種類が分かります。
+
+```text
+🔄 Alice Issue updated
+(Bug) #5567 Fix login error
+```
+
+トラッカー名はリンクテキストの中に入ります。プロジェクト・グループごとの上書きに対応し、初期値はfalseです。
+他の通知種別は変わりません。
+
 ## 通知内容
 
 ![通知内容](docs/images/features/notification-formatting.webp)

@@ -182,6 +182,10 @@ slack:
   # Redmine email notifications are unaffected. Anyone who can create or edit
   # the Issue can use it. Defaults to false; project and group overrides supported.
   mute_checkbox: false
+  # Put the tracker name before the Issue link under the heading of Issue and
+  # Issue comment notifications, e.g. "(Bug) #5567 Subject". The text stays
+  # inside the link. Defaults to false; project and group overrides supported.
+  tracker_in_title: false
   # Immediately post the first Issue notification, then merge subsequent
   # changes for the same Issue/destination by editing that message.
   # Show one heading and changes section; repeated fields form a value history.

@@ -155,6 +155,15 @@ module Slackmine
       "<#{url("/issues/#{issue.id}")}|#{issue_title(issue)}>"
     end
 
+    # The Issue line under the heading. With slack.tracker_in_title the tracker
+    # leads the link text, "(Bug) #1 Subject". The text must stay inside the
+    # link: comment thread lookup parses the "*<url|" prefix of this block.
+    def issue_title_line(issue)
+      tracker = Slackmine.effective_config.dig('slack', 'tracker_in_title') == true ? issue.tracker&.name.to_s.strip : ''
+      prefix = tracker.empty? ? '' : "(#{text(tracker)}) "
+      "*<#{url('/issues/' + issue.id.to_s)}|#{prefix}##{issue.id} #{text(issue.subject)}>*"
+    end
+
     def payload(message, blocks: nil, noun: nil, action: nil, actor: nil)
       return { 'text' => message } if blocks.nil? || blocks.empty?
 
@@ -282,7 +291,7 @@ module Slackmine
       blocks = [
         section_text(notification_heading('Issue', action, actor, project: issue.project, subject: issue.subject, id: issue.id,
                                           avatar: AVATAR_MARKER)),
-        section_text("*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*")
+        section_text(issue_title_line(issue))
       ]
 
       description_detail = details.find { |detail| detail.property == 'attr' && detail.prop_key == 'description' }
@@ -344,7 +353,7 @@ module Slackmine
                                      actor, project: issue.project, subject: issue.subject, id: issue.id, avatar: AVATAR_MARKER)
       blocks = [
         section_text(heading),
-        section_text("*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*"),
+        section_text(issue_title_line(issue)),
         { 'type' => 'divider' }
       ]
       if comment_action == 'deleted' && !previous_notes.nil?
@@ -533,7 +542,7 @@ module Slackmine
     def compact_work_object_notification(result, issue, fields, custom_fields)
       keys = fields.keys.map { |key| { 'created_by' => 'author' }.fetch(key, key) } + custom_fields.map { |field| field['key'] }
       labels = keys.map { |key| "*#{text(field_label(key))}*\n" }
-      title = "*<#{url('/issues/' + issue.id.to_s)}|##{issue.id} #{text(issue.subject)}>*"
+      title = issue_title_line(issue)
       metadata_heading = "*#{text(section_label('metadata'))}*"
       attachments = Array(result['attachments']).map do |attachment|
         in_metadata = false
