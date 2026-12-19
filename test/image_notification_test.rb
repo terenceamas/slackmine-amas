@@ -1631,6 +1631,39 @@ class ImageNotificationTest < Minitest::Test
     assert_equal '![English](english.png)', Slackmine::Formatter.mrkdwn('![English](english.png)')
   end
 
+  def test_commonmark_image_destinations_in_comments
+    screenshot = 'スクリーンショット 2026-12-16 午後3.07.30@2x.png'
+    {
+      "<#{screenshot}>" => screenshot,
+      '画面.png' => '画面.png',
+      '<screen shot.png>' => 'screen shot.png',
+      '<screen%20(1)%402x.png>' => 'screen (1)@2x.png',
+      '<image123.png>' => 'image123.png',
+      'SSIDList@2x.png' => 'SSIDList@2x.png'
+    }.each do |destination, filename|
+      attachment = OpenStruct.new(id: 42, filename: filename)
+      ["![](#{destination})", "1. Preview\n![alt](#{destination})"].each do |notes|
+        names = Slackmine::Formatter.image_references(notes)
+        assert_equal [filename], names.map { |name| Slackmine::Formatter.image_reference_name(name) }
+        message = { 'blocks' => Slackmine::Formatter.mrkdwn_sections(nil, notes) }
+        Journal.stub(:find_by, journal(attachments: [attachment])) do
+          Slackmine.stub(:upload_image, ->(file, _) { assert_same attachment, file; 'F123' }) do
+            Slackmine.add_images(message, names, 1, 'token')
+          end
+        end
+        assert_equal 'F123', message['blocks'].last.dig('slack_file', 'id')
+        assert_equal filename, message['blocks'].last['alt_text']
+        refute_includes message.to_s, '!['
+      end
+    end
+  end
+
+  def test_wrapped_destinations_still_require_local_images
+    %w[https://example.com/a.png ..%2Fa.png dir%5Ca.png x%00y.png ScannerPreview.pdf].each do |name|
+      assert_empty Slackmine::Formatter.image_references("![](<#{name}>)")
+    end
+  end
+
   def test_decodes_local_image_references_without_converting_plus_to_space
     assert_equal ['F0CCRLVJFSL-image%402x.png', 'a+b.png'],
                  Slackmine::Formatter.image_references('![](F0CCRLVJFSL-image%402x.png) ![](a+b.png)')
@@ -3579,6 +3612,29 @@ class WorkObjectDetailsTest < Minitest::Test
       assert_equal original, @issue.subject
       assert_equal 'Only a comment', @issue.notes.last
     end
+  end
+
+  def test_detail_tables_are_vertical_only_in_display_and_modal_keeps_raw_markdown
+    prepare_action_issue
+    raw = "概要\r\n\r\n| ホスト | 停止 | PID |\r\n| :--- | --- | ---: |\r\n" \
+          "| `ad` | 11:53 | `86994` |\r\n| mx2 | 11:54 | 42 |\r\n\r\n補足"
+    @issue.description = raw
+    field = capture_details.first[1].dig('metadata', 'entity_payload', 'fields', 'description')
+    assert_equal "概要\n\n**`ad`**\n- 停止　11:53\n- PID　`86994`\n\n**mx2**\n- 停止　11:54\n- PID　42\n\n補足", field['value']
+    refute field.key?('edit')
+    modal = WORK.edit_modal(@issue, @user, {})
+    assert_equal raw, modal['blocks'].find { |block| block['block_id'] == 'description' }.dig('element', 'initial_value')
+    assert_equal raw, @issue.description
+    assert_equal [{ 'type' => 'markdown', 'text' => raw.gsub("\r\n", "\n") }], Slackmine::Formatter.mrkdwn_sections(nil, raw)
+  end
+
+  def test_detail_tables_preserve_code_and_handle_multiple_tables_and_escaped_pipes
+    code = "```md\nA | B\n--- | ---\nx | y\n```"
+    table = "名前 | 値\n--- | ---\na | x\\|y"
+    rendered = "**a**\n- 値　x|y"
+    assert_equal [code, rendered, rendered].join("\n\n"),
+                 Slackmine::Formatter.detail_description([code, table, table].join("\n\n"))
+    assert_equal 10_000, Slackmine::Formatter.detail_description("A | Long label\n--- | ---\n" + "a | b\n" * 1200).length
   end
 
   def test_description_edit_preserves_raw_text_and_saves_with_journal

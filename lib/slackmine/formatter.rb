@@ -7,6 +7,8 @@ require 'uri'
 module Slackmine
   module Formatter
     AVATAR_MARKER = "\u0000slackmine_avatar\u0000".freeze
+    # CommonMark allows spaces and parentheses inside angle-bracket destinations.
+    IMAGE_REFERENCE = /!\[[^\]\n]*\]\((<[^<>\r\n]+>|[^<>)\r\n]+)\)/
     NOTIFICATION_EVENT_MARKER = "\u0000slackmine_event\u0000".freeze
     NOTIFICATION_ACTOR_MARKER = "\u0000slackmine_actor\u0000".freeze
     BODY_DIFF_MAX_CHARS = 6_000
@@ -83,8 +85,8 @@ module Slackmine
       source = value.to_s.gsub("\r\n", "\n").gsub("\r", "\n")
       source.gsub!(/```[ \t]*\w*[ \t]*\n.*?```/m) { protect_mrkdwn(Regexp.last_match(0), protected) }
       source.gsub!(/`[^`]+`/) { protect_mrkdwn(Regexp.last_match(0), protected) }
-      source.gsub!(/!\[[^\]\n]*\]\([^)\n]+\)/) do |image|
-        image_references(image).any? ? protect_mrkdwn(image, protected) : image
+      source.gsub!(IMAGE_REFERENCE) do |image|
+        image_reference_name(Regexp.last_match(1)) ? protect_mrkdwn(image, protected) : image
       end
       source = text(source)
       source.gsub!(/\[([^\]]+)\]\(([^)]+)\)/) { "<#{Regexp.last_match(2)}|#{Regexp.last_match(1)}>" }
@@ -100,12 +102,15 @@ module Slackmine
     # Only local Redmine attachment names are eligible for upload. Remote URLs
     # and paths must never be fetched on behalf of a notification.
     def image_references(value)
-      value.to_s.scan(/!\[[^\]\n]*\]\(([^)\n]+\.(?:png|jpe?g|gif))\)/i).flatten
+      value.to_s.scan(IMAGE_REFERENCE).flatten
            .uniq.select { |name| image_reference_name(name) }
     end
 
     def image_reference_name(value)
-      name = URI::DEFAULT_PARSER.unescape(value.to_s)
+      destination = value.to_s
+      destination = destination[1...-1] if destination.start_with?('<') && destination.end_with?('>')
+      name = URI::DEFAULT_PARSER.unescape(destination)
+      return unless name.valid_encoding?
       return if name.match?(/[\/\\:\x00\r\n]/)
 
       name if name.match?(/\.(?:png|jpe?g|gif)\z/i)
@@ -585,7 +590,7 @@ module Slackmine
         fields[key] = { 'type' => 'slack#/types/timestamp', 'value' => value.to_i } if value
       end
       description = issue.description.to_s.strip
-      fields['description'] = { 'value' => description[0, 10_000], 'format' => 'markdown' } unless description.empty?
+      fields['description'] = { 'value' => detail_description(description), 'format' => 'markdown' } unless description.empty?
       issue_url = url("/issues/#{issue.id}")
       {
         'entity_type' => 'slack#/entities/task', 'url' => issue_url,
@@ -598,6 +603,57 @@ module Slackmine
           'custom_fields' => [{ 'key' => 'project', 'label' => field_label('project'), 'type' => 'string', 'value' => issue.project.name.to_s }]
         }
       }
+    end
+
+    # Work Object details render Markdown table delimiters literally.
+    def detail_description(description)
+      source = description[0, 10_000]
+      return source unless source.include?('|')
+
+      lines = source.lines(chomp: true)
+      output = +''
+      fence = nil
+      i = 0
+      while i < lines.length && output.length < 10_000
+        line = lines[i]
+        if fence
+          fence = nil if line.match?(fence)
+        elsif (marker = line[/\A {0,3}(`{3,}|~{3,})/, 1])
+          fence = /\A {0,3}#{marker[0]}{#{marker.size},}\s*\z/
+        elsif (headers = detail_table_headers(line, lines[i + 1]))
+          row = i + 2
+          while row < lines.size && output.length < 10_000
+            cells = detail_table_cells(lines[row])
+            break unless cells.size == headers.size
+
+            output << "\n" if row > i + 2
+            output << "**#{cells.first.empty? ? headers.first : cells.first}**\n"
+            (1...headers.size).each { |n| output << "- #{headers[n]}　#{cells[n]}\n" }
+            row += 1
+          end
+          if row > i + 2
+            i = row
+            next
+          end
+        end
+        output << line << "\n"
+        i += 1
+      end
+      output.chomp[0, 10_000]
+    end
+
+    def detail_table_headers(line, separator)
+      return unless line.include?('|') && separator.to_s.match?(/\A[ |:\t-]+\z/)
+
+      headers = detail_table_cells(line)
+      divider = detail_table_cells(separator)
+      return unless headers.size >= 2 && headers.size == divider.size
+
+      headers if divider.all? { |cell| cell.match?(/\A:?-{3,}:?\z/) }
+    end
+
+    def detail_table_cells(line)
+      line.strip.delete_prefix('|').sub(/(?<!\\)\|\z/, '').split(/(?<!\\)\|/, -1).map { |cell| cell.strip.gsub('\\|', '|') }
     end
 
     def work_object_user_field(user)

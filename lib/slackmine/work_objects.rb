@@ -172,9 +172,12 @@ module Slackmine
       return metadata unless actions_enabled?(issue)
 
       fields = metadata.fetch('entity_payload').fetch('fields')
-      if issue.attributes_editable?(viewer) && issue.safe_attribute?('description', viewer) && issue.description.to_s.length <= 3000
+      # Inline edits reuse the displayed value. Only the modal can edit a reformatted table safely.
+      raw = issue.description.to_s
+      if raw.length <= 3000 && fields.dig('description', 'value').to_s == raw.strip.gsub("\r\n", "\n") &&
+         issue.attributes_editable?(viewer) && issue.safe_attribute?('description', viewer)
         # Use the full raw text, not the shortened/stripped display value.
-        fields['description'] = { 'value' => issue.description.to_s, 'format' => 'markdown',
+        fields['description'] = { 'value' => raw, 'format' => 'markdown',
           'edit' => { 'enabled' => true, 'optional' => true, 'text' => { 'max_length' => 3000 } } }
       end
       if issue.attributes_editable?(viewer) && issue.safe_attribute?('assigned_to_id', viewer)
