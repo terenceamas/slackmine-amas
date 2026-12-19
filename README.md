@@ -403,6 +403,20 @@ new form. Redmine email notifications are unaffected. Anyone who can create or
 edit the Issue can use it. The setting is checked again on submission and
 supports project and group overrides; it defaults to false.
 
+### Tracker in the Issue line
+
+`slack.tracker_in_title: true` puts the tracker name before the Issue link
+under the heading of Issue and Issue comment notifications, so the kind of
+Issue is visible without opening the **Metadata** section:
+
+```text
+🔄 Alice Issue updated
+(Bug) #5567 Fix login error
+```
+
+The tracker stays inside the link text. It supports project and group
+overrides and defaults to false. Other notification types are unchanged.
+
 ## Notification content
 
 ![Notification content](docs/images/features/notification-formatting.webp)

@@ -2503,6 +2503,72 @@ class WorkObjectNotificationTest < Minitest::Test
     end
   end
 
+  def title_line(payload)
+    payload.dig('attachments', 0, 'blocks', 1, 'text', 'text')
+  end
+
+  # Work Object previews replace the Issue line, so the line is only visible without them.
+  def without_previews
+    @settings['slack']['work_object_previews'] = false
+  end
+
+  def test_tracker_in_title_is_off_by_default_and_prefixes_issue_and_comment_titles_when_enabled
+    without_previews
+    plain = '*<https://redmine.example.com/issues/7|#7 Fix A &amp; B>*'
+    prefixed = '*<https://redmine.example.com/issues/7|(Task) #7 Fix A &amp; B>*'
+    [nil, false, 'true'].each do |value|
+      @settings['slack']['tracker_in_title'] = value unless value.nil?
+      Slackmine.stub(:config, @settings) do
+        assert_equal plain, title_line(issue_payload('updated'))
+        assert_equal plain, title_line(Slackmine::Formatter.journal_payload(@issue, actor: @actor, notes: 'Hi'))
+      end
+    end
+
+    @settings['slack']['tracker_in_title'] = true
+    Slackmine.stub(:config, @settings) do
+      assert_equal prefixed, title_line(issue_payload('created'))
+      assert_equal prefixed, title_line(issue_payload('updated'))
+      assert_equal prefixed, title_line(Slackmine::Formatter.journal_payload(@issue, actor: @actor, notes: 'Hi'))
+      # Comment thread lookup identifies the Issue by the "*<url|" prefix of this block.
+      assert_match(/\A\*<([^|>]+)\|/, title_line(issue_payload('updated')))
+      assert_equal 'https://redmine.example.com/issues/7', title_line(issue_payload('updated'))[/\A\*<([^|>]+)\|/, 1]
+    end
+  end
+
+  def test_tracker_in_title_escapes_the_tracker_name_and_skips_a_blank_one
+    without_previews
+    @settings['slack']['tracker_in_title'] = true
+    Slackmine.stub(:config, @settings) do
+      @issue.tracker = OpenStruct.new(name: 'R&D <x>')
+      assert_equal '*<https://redmine.example.com/issues/7|(R&amp;D &lt;x&gt;) #7 Fix A &amp; B>*', title_line(issue_payload('updated'))
+      @issue.tracker = OpenStruct.new(name: ' ')
+      assert_equal '*<https://redmine.example.com/issues/7|#7 Fix A &amp; B>*', title_line(issue_payload('updated'))
+    end
+  end
+
+  def test_work_object_previews_still_remove_the_issue_line_when_it_carries_the_tracker
+    @settings['slack']['tracker_in_title'] = true
+    Slackmine.stub(:config, @settings) do
+      %w[created updated].each do |action|
+        result = issue_payload(action)
+        refute_includes result['attachments'].to_json, '#7 Fix A'
+      end
+    end
+  end
+
+  def test_tracker_in_title_supports_project_overrides
+    without_previews
+    @settings['projects'] = { 'agentic' => { 'slack' => { 'tracker_in_title' => true } } }
+    Slackmine.stub(:config, @settings) do
+      assert_includes title_line(issue_payload('updated')), '(Task) #7'
+    end
+    @settings['slack']['tracker_in_title'] = true
+    @settings['projects'] = { 'agentic' => { 'slack' => { 'tracker_in_title' => false } } }
+    Slackmine.stub(:config, @settings) do
+      refute_includes title_line(issue_payload('updated')), '(Task)'
+    end
+  end
+
   def test_thread_comment_body_omits_issue_card_and_headings_but_keeps_formatting
     @settings['slack']['comment_notifications_in_threads'] = true
     Slackmine.stub(:config, @settings) do
