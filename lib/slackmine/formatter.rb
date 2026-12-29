@@ -77,6 +77,35 @@ module Slackmine
       value.to_s.gsub('&', '&amp;').gsub('<', '&lt;').gsub('>', '&gt;')
     end
 
+    REDMINE_LINK = %r{
+      ^[ \t]*(?<fence>`{3,}|~{3,})[^\n]*\n.*?^[ \t]*\k<fence>[ \t]*(?=\n|\z)
+      | `[^`]+`
+      | \[\[(?<target>[^\[\]|\n]+)(?:\|(?<caption>[^\[\]\n]+))?\]\]
+      | (?<!!)\[(?<label>[^\[\]\n]+)\]\((?<path>/(?!/)[^\s()<>|\\]*)\)
+    }mx
+
+    def redmine_links(source)
+      source.gsub(REDMINE_LINK) do |original|
+        target, caption, label, path = Regexp.last_match.values_at(:target, :caption, :label, :path)
+        next original unless target || path
+        next yield(url(path), label) if path
+
+        page, _, anchor = target.partition('#')
+        project, separator, title = page.partition(':')
+        if separator.empty?
+          project = Thread.current[:slackmine_project]&.identifier.to_s
+          title = page
+        end
+        next original unless project.match?(/\A[a-z0-9_-]+\z/i)
+        next original if title.strip.empty? || %w[. ..].include?(title.strip)
+
+        slug = title.strip.gsub(/\s+/, '_')
+        path = "/projects/#{project}/wiki/#{URI::DEFAULT_PARSER.escape(slug, /[^a-zA-Z0-9_.~-]/)}"
+        path += "##{URI::DEFAULT_PARSER.escape(anchor, /[^a-zA-Z0-9_.~-]/)}" unless anchor.empty?
+        yield(url(path), caption || target)
+      end
+    end
+
     # Converts the Markdown commonly used in Redmine descriptions/comments
     # into Slack mrkdwn without introducing interactive elements.
     def mrkdwn(value)
@@ -87,6 +116,9 @@ module Slackmine
       source.gsub!(/`[^`]+`/) { protect_mrkdwn(Regexp.last_match(0), protected) }
       source.gsub!(IMAGE_REFERENCE) do |image|
         image_reference_name(Regexp.last_match(1)) ? protect_mrkdwn(image, protected) : image
+      end
+      source = redmine_links(source) do |destination, label|
+        protect_mrkdwn("<#{text(destination)}|#{text(label)}>", protected)
       end
       source = text(source)
       source.gsub!(/\[([^\]]+)\]\(([^)]+)\)/) { "<#{Regexp.last_match(2)}|#{Regexp.last_match(1)}>" }
@@ -784,11 +816,12 @@ module Slackmine
       markdown = value.to_s.gsub("\r\n", "\n").gsub("\r", "\n")
       return [] if markdown.empty?
 
-      markdown_text = heading ? "**#{text(heading)}**\n\n#{markdown}" : markdown
       # Slack caps all Markdown blocks in one message at 12,000 characters.
       # Keep the existing section path for longer notes rather than dropping text.
-      if (ordered_list?(markdown) || markdown_table?(markdown)) && markdown_text.length <= 12_000
-        return [{ 'type' => 'markdown', 'text' => markdown_text }]
+      if ordered_list?(markdown) || markdown_table?(markdown)
+        markdown_text = redmine_links(markdown) { |destination, label| "[#{label}](#{destination})" }
+        markdown_text = "**#{text(heading)}**\n\n#{markdown_text}" if heading
+        return [{ 'type' => 'markdown', 'text' => markdown_text }] if markdown_text.length <= 12_000
       end
 
       contents = []
@@ -822,25 +855,33 @@ module Slackmine
         append_text.call(source[cursor...match.begin(0)])
         body = text(match[:body])
         # Slack has no language-tag syntax; normalize Markdown fences to mrkdwn.
-        wrapped = "```\n#{body}\n```"
+        wrapped = fenced_code(body)
         if content.length + wrapped.length > limit && !content.empty?
           contents << content
           content = ''
         end
+        if wrapped.length <= limit
+          content += wrapped
+          cursor = match.end(0)
+          next
+        end
         until body.empty?
           part, body = split_section_text(body, limit - content.length - 8)
-          content += "```\n#{part}\n```"
+          content += fenced_code(part)
           unless body.empty?
             contents << content
             content = ''
           end
         end
-        content += "```\n\n```" if match[:body].empty?
         cursor = match.end(0)
       end
       append_text.call(source[cursor..-1])
       contents << content unless content.empty?
       contents.map { |item| section_text(item) }
+    end
+
+    def fenced_code(body)
+      "```\n#{body.delete_suffix("\n")}\n```"
     end
 
     def split_section_text(value, limit)
